@@ -1,4 +1,4 @@
-"""Incremental sync: new solves, solved-state updates, newer accepted Python submissions.
+"""Incremental sync: new solves, solved-state updates, newer accepted submissions in any language.
 
 Preserves notes, review packs, review state and history. Idempotent.
 """

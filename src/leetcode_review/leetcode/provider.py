@@ -10,6 +10,7 @@ from dataclasses import dataclass
 import httpx
 
 from ..config import Credentials
+from ..languages import get as get_language
 from ..schemas import Submission
 from .graphql import (
     QUERY_PROBLEM,
@@ -25,11 +26,10 @@ from .graphql import (
 from .normalize import (
     ProblemDetails,
     SolvedSummary,
-    language_label,
     normalize_details,
     normalize_solved,
     normalize_submission,
-    pick_latest_python,
+    pick_latest_per_language,
 )
 
 @dataclass
@@ -101,8 +101,13 @@ class LeetCodeProvider:
         raw = data.get("question")
         return normalize_details(raw) if raw else None
 
-    async def get_latest_accepted_submission(self, slug: str) -> AcceptedSubmission | None:
-        """Latest accepted Python3 (else Python) submission with code, or None."""
+    async def get_accepted_submissions(
+        self, slug: str, known: dict[str, Submission] | None = None
+    ) -> dict[str, AcceptedSubmission]:
+        """Newest accepted submission with code for each language, keyed by language slug.
+
+        Code is only fetched for languages whose submission differs from the one in ``known``.
+        """
         self._require_credentials()
         collected = []
         offset = 0
@@ -112,21 +117,26 @@ class LeetCodeProvider:
                 {"offset": offset, "limit": SUBMISSION_PAGE_SIZE, "questionSlug": slug},
             )
             block = data.get("questionSubmissionList") or {}
-            subs = [normalize_submission(s) for s in block.get("submissions") or []]
-            collected += subs
+            collected += [normalize_submission(s) for s in block.get("submissions") or []]
             offset += SUBMISSION_PAGE_SIZE
-            # Newest first: once an accepted Python3 shows up nothing later can beat it.
-            if any(s.status == "Accepted" and s.lang == "python3" for s in subs):
-                break
             if not block.get("hasNext"):
                 break
-        best = pick_latest_python(collected)
-        if best is None:
-            return None
-        detail = (await self._gql.query(QUERY_SUBMISSION_DETAILS, {"submissionId": int(best.id)})).get(
+
+        out: dict[str, AcceptedSubmission] = {}
+        for lang, best in pick_latest_per_language(collected).items():
+            stored = (known or {}).get(lang)
+            fields = {"language": get_language(lang).name, "lang": lang, "submitted_at": best.timestamp}
+            if stored and stored.submission_id == best.id:
+                sub = stored.model_copy(update=fields)
+            else:
+                sub = Submission(submission_id=best.id, code=await self._submission_code(best.id), **fields)
+            out[lang] = AcceptedSubmission(sub, best.timestamp)
+        return out
+
+    async def _submission_code(self, submission_id: str) -> str:
+        detail = (await self._gql.query(QUERY_SUBMISSION_DETAILS, {"submissionId": int(submission_id)})).get(
             "submissionDetails"
         )
         if not detail or not detail.get("code"):
-            raise LeetCodeAPIError(f"Could not fetch code for submission {best.id}")
-        sub = Submission(submission_id=best.id, language=language_label(best.lang), code=detail["code"])
-        return AcceptedSubmission(sub, best.timestamp)
+            raise LeetCodeAPIError(f"Could not fetch code for submission {submission_id}")
+        return detail["code"]

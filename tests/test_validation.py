@@ -1,6 +1,10 @@
 import json
 
+from leetcode_review.catalog import Catalog
+from leetcode_review.content.loader import add_manual_card
+from leetcode_review.content.scaffold import scaffold_pack
 from leetcode_review.content.validator import validate_all, validate_pack_file
+from leetcode_review.schemas import Card
 from tests.conftest import free, make_pack, make_problem, mcq, recog, valid_cards
 
 
@@ -132,15 +136,52 @@ def test_disabled_pattern_cards_do_not_count_as_leftovers(paths):
     assert errors(issues_for(paths, "p", base(cards=[recog("p-r"), old]))) == []
 
 
-def test_every_real_pack_passes_the_validator_and_has_a_recognition_card():
-    """Guards the shipped content: edits to data/review-packs must keep every pack valid."""
-    from leetcode_review.config import Paths
-    from leetcode_review.content.loader import list_pack_slugs, load_pack
-    real = Paths()
-    slugs = list_pack_slugs(real)
-    problem_slugs = {p.stem for p in real.problems.glob("*.json")}
-    assert problem_slugs <= set(slugs)
-    issues = validate_all(real, problem_slugs)
-    assert [str(i) for i in issues if i.level == "error"] == []
-    missing = [s for s in slugs if not any(c.rubric and c.enabled for c in load_pack(real, s).cards)]
-    assert missing == []
+# ------------------------------------------------------------------ pack language
+
+
+def cards():
+    return [recog("recog-p"), free("p-2")]
+
+
+def test_canonical_code_is_checked_in_the_pack_language(paths):
+    errs = errors(issues_for(paths, "p", {**base(cards=cards()), "canonicalCode": "def f(:"}))
+    assert any(e.startswith("canonicalCode is not valid Python:") for e in errs)
+    broken_java = {**base(cards=cards()), "language": "java", "canonicalCode": "class Solution { {{{"}
+    assert errors(issues_for(paths, "p", broken_java)) == []
+
+
+def test_missing_checker_is_a_canonical_code_warning(paths, monkeypatch):
+    monkeypatch.setattr("leetcode_review.languages.shutil.which", lambda _: None)
+    issues = issues_for(paths, "p", {**base(cards=cards()), "language": "golang", "canonicalCode": "func f() {}"})
+    assert errors(issues) == []
+    assert "canonicalCode syntax not checked: gofmt not found" in [i.message for i in issues if i.level == "warning"]
+
+
+def cpp_problem(paths, slug):
+    return make_problem(paths, slug, latest_submission={"submissionId": "1", "language": "C++", "code": "x"})
+
+
+def stale_messages(issues):
+    return [(i.file, i.level, i.message) for i in issues if "regenerate" in i.message]
+
+
+def test_stale_pack_language_warns_and_is_listed(paths, now):
+    cpp_problem(paths, "p")
+    make_pack(paths, "p", cards=valid_cards("p"))
+    assert stale_messages(validate_all(paths, {"p"})) == [
+        ("p.json", "warning", "pack language python3 ≠ resolved cpp; regenerate")]
+    assert Catalog(paths, now).stale_language_packs() == [
+        {"slug": "p", "title": "P", "packLanguage": "python3", "expectedLanguage": "cpp"}]
+
+
+def test_skeletons_and_manual_only_packs_are_not_listed_as_stale(paths, now):
+    scaffold_pack(paths, cpp_problem(paths, "skeleton"))
+    cpp_problem(paths, "manual-only")
+    add_manual_card(paths, "manual-only", Card.model_validate(free("manual-only-manual-01")))
+    assert Catalog(paths, now).stale_language_packs() == []
+
+
+def test_scaffold_writes_the_requested_language(paths):
+    scaffold_pack(paths, cpp_problem(paths, "p"), language="cpp")
+    assert json.loads((paths.review_packs / "p.json").read_text())["language"] == "cpp"
+    assert stale_messages(validate_all(paths, {"p"})) == []

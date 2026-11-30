@@ -11,7 +11,7 @@ one file per problem / per pack** (no giant file).
 
 | Path | Content | Writer |
 |---|---|---|
-| `data/problems/<slug>.json` | problem metadata, statement, latest accepted Python submission, notes | sync, add_problem, add_note |
+| `data/problems/<slug>.json` | problem metadata, statement, newest accepted submission per language, notes | sync, add_problem, add_note |
 | `data/review-packs/<slug>.json` | generated review content (approaches, cards) | the agent (+ scaffold) |
 | `data/review-packs/custom/<slug>.json` | manual cards, merged at load time | add_card |
 | `data/lists/*.json` | hard-coded problem lists | manual |
@@ -27,10 +27,14 @@ never lost across versions; pack models are strict so typos are caught by the va
 ## Code map (`src/leetcode_review/`)
 
 * `config.py` — paths, settings, credentials and **all SRS/queue tunables**.
+* `languages.py` — the solution-language registry: one entry per LeetCode `lang` slug (name, code fence, optional
+  parse-only syntax checker); slugs without an entry fall back to the slug. No project imports.
+* `language_mode.py` — `resolve(problem, settings)`: the single place that decides a pack's language and which of the
+  user's submissions goes with it (`main` or `per-problem` mode).
 * `storage/` — `atomic_write` (temp file + fsync + replace; JSONL append with partial-line guard), `problems`, `review_state`, `history`.
 * `leetcode/` — the *only* LeetCode-specific code: `graphql.py` (queries, headers, retries, auth-failure detection,
-  csrf bootstrap), `normalize.py` (pure payload → our types, HTML → text, Python-submission preference),
-  `provider.py` (`LeetCodeProvider`: `validate_credentials`, `get_solved_problems`, `get_problem`, `get_latest_accepted_submission`).
+  csrf bootstrap), `normalize.py` (pure payload → our types, HTML → text, newest accepted submission per language),
+  `provider.py` (`LeetCodeProvider`: `validate_credentials`, `get_solved_problems`, `get_problem`, `get_accepted_submissions`).
   Unofficial API: when LeetCode changes, repair these three files independently. Tests use `httpx.MockTransport`.
 * `sync.py` — import/sync orchestration (idempotent merge that preserves notes/unknown fields; rewrites a file only if it changed).
 * `content/` — `loader` (pack + custom merge, lists), `validator`, `scaffold`.

@@ -13,6 +13,8 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic.alias_generators import to_camel
 
+from leetcode_review.languages import from_label
+
 CATEGORIES = (
     "pattern",
     "main_insight",
@@ -152,8 +154,10 @@ class StrictModel(CamelModel):
 
 class Submission(CamelModel):
     submission_id: str
-    language: str
+    language: str  # display name, e.g. "C++"
     code: str
+    lang: str | None = None  # LeetCode slug, e.g. "cpp"
+    submitted_at: str | None = None
 
 
 class Note(CamelModel):
@@ -176,11 +180,23 @@ class Problem(CamelModel):
     hints: list[str] = Field(default_factory=list)
     ac_rate: float | None = None
     last_submitted_at: str | None = None
-    latest_submission: Submission | None = None
+    latest_submission: Submission | None = None  # newest accepted in any language
+    submissions: dict[str, Submission] = Field(default_factory=dict)  # newest accepted per language slug
     notes: list[Note] = Field(default_factory=list)
     source: str = "leetcode"  # leetcode | manual | seed
     imported_at: str | None = None
     last_synced_at: str | None = None
+
+    @model_validator(mode="after")
+    def _migrate_submissions(self) -> Problem:
+        """Files written before multi-language support only have latestSubmission with a display label."""
+        latest = self.latest_submission
+        if latest is not None:
+            if latest.lang is None:
+                latest.lang = from_label(latest.language)
+            if not self.submissions and latest.lang:
+                self.submissions = {latest.lang: latest}
+        return self
 
 
 # --------------------------------------------------------------------------- review packs
@@ -197,7 +213,7 @@ class Approach(StrictModel):
 
 
 class PersonalSolution(StrictModel):
-    """How the user's accepted Python solution compares to the canonical approach."""
+    """How the user's accepted solution compares to the canonical approach."""
 
     approach: str | None = None
     time_complexity: str | None = None
@@ -233,6 +249,7 @@ class Card(StrictModel):
     accepted_answers: list[str] = Field(default_factory=list)
     key_points: list[str] = Field(default_factory=list)
     code: str | None = None
+    code_language: str | None = None  # slug of `code` when it differs from the pack's language
     explanation: str = ""
     incorrect_option_explanations: dict[str, str] = Field(default_factory=dict)
     rubric: Rubric | None = None  # recognition cards only (category pattern, type free_recall)
@@ -301,6 +318,7 @@ class Card(StrictModel):
 class ReviewPack(StrictModel):
     schema_version: int = 1
     problem_slug: str
+    language: str = "python3"  # LeetCode slug that canonicalCode and card code are written in
     summary: str = ""
     patterns: list[str] = Field(default_factory=list)
     main_insight: str | None = None
@@ -308,7 +326,7 @@ class ReviewPack(StrictModel):
     canonical_approach: str | None = None
     approaches: list[Approach] = Field(default_factory=list)
     personal_solution: PersonalSolution | None = None
-    canonical_code: str | None = None  # clean Python for the canonical approach; shown with complexity questions
+    canonical_code: str | None = None  # canonical approach in the pack's language; shown with complexity questions
     common_mistakes: list[str] = Field(default_factory=list)
     edge_cases: list[str] = Field(default_factory=list)
     cards: list[Card] = Field(default_factory=list)

@@ -10,7 +10,8 @@ from datetime import datetime
 
 from . import config as C
 from .config import Paths, load_settings
-from .content.loader import enabled_cards, list_pack_slugs, load_lists, load_pack
+from .content.loader import enabled_cards, list_pack_slugs, load_lists, load_pack, pack_path
+from .language_mode import expected_pack_languages
 from .review.scheduler import due_status
 from .schemas import Problem, ProblemState, ReviewPack
 from .storage.problems import ProblemStore
@@ -146,4 +147,15 @@ class Catalog:
                 "title": p.title,
                 "status": "skeleton" if p.slug in self.packs else "missing",
             })
+        return out
+
+    def stale_language_packs(self) -> list[dict]:
+        """Generated packs with cards that are written in another language than the one now resolved."""
+        expected = expected_pack_languages(self.problems, self.settings)
+        out = []
+        for p in self.find():
+            lang = expected[p.slug]
+            if self.has_cards(p.slug) and pack_path(self.paths, p.slug).exists() and self.packs[p.slug].language != lang:
+                out.append({"slug": p.slug, "title": p.title,
+                            "packLanguage": self.packs[p.slug].language, "expectedLanguage": lang})
         return out

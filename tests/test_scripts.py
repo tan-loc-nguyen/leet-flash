@@ -30,7 +30,8 @@ def test_missing_scaffold_validate_query_flow(paths, run):
     make_problem(paths, "has-pack", leetcode_id=2)
     make_pack(paths, "has-pack", cards=valid_cards("has-pack"))
     missing = json.loads(run("list_missing_review_packs.py", "--json").stdout)
-    assert missing == [{"leetcodeId": "1", "slug": "two-sum", "title": "Two Sum", "status": "missing"}]
+    assert missing == {"missing": [{"leetcodeId": "1", "slug": "two-sum", "title": "Two Sum", "status": "missing"}],
+                       "staleLanguage": []}
     assert "Wrote skeleton" in run("scaffold_review_pack.py", "two-sum").stdout
     assert "already exists" in run("scaffold_review_pack.py", "two-sum").stdout
     assert run("scaffold_review_pack.py", "nope", check=False).returncode != 0
@@ -233,3 +234,37 @@ def test_review_cli_recognition_and_drill_flow(paths, run):
     event = [json.loads(line) for line in paths.history.read_text().splitlines()][0]
     assert event["userText"] == "two pointers, sorted" and event["technique"] == "accepted" and event["mode"] == "drill"
     assert "Pattern recognition" in run("stats.py").stdout
+
+
+def test_set_language_rejects_unknown(paths, run):
+    before = paths.settings.read_bytes()
+    p = run("set_language.py", "--main", "c++", check=False)
+    assert p.returncode == 2
+    assert "Unknown language 'c++'. Use one of:" in p.stderr and "cpp" in p.stderr
+    assert paths.settings.read_bytes() == before
+
+
+def test_set_language_main_and_table(paths, run):
+    make_problem(paths, "a", latest_submission={"submissionId": "1", "language": "C++", "code": "x"})
+    make_problem(paths, "b", latest_submission={"submissionId": "2", "language": "ruby", "lang": "ruby", "code": "y"})
+    table = run("set_language.py").stdout
+    assert "cpp" in table and "C++" in table and "ruby" in table and "Mode: per-problem" in table
+    assert "Mode: main (cpp)" in run("set_language.py", "--main", "cpp").stdout
+    raw = json.loads(paths.settings.read_text())
+    assert (raw["languageMode"], raw["mainLanguage"], raw["dailyProblemTarget"]) == ("main", "cpp", 10)
+    assert "Mode: main (ruby)" in run("set_language.py", "--main", "ruby").stdout  # detected but unregistered
+    assert "Mode: per-problem" in run("set_language.py", "--per-problem").stdout
+    assert json.loads(paths.settings.read_text())["mainLanguage"] == "ruby"
+
+
+def test_scaffold_and_stale_list_follow_the_language_mode(paths, run):
+    make_problem(paths, "done", latest_submission={"submissionId": "1", "language": "Python3", "code": "x"})
+    make_pack(paths, "done", cards=valid_cards("done"))
+    make_problem(paths, "todo", latest_submission={"submissionId": "2", "language": "Python3", "code": "x"})
+    run("set_language.py", "--main", "java")
+    run("scaffold_review_pack.py", "todo")
+    assert json.loads((paths.review_packs / "todo.json").read_text())["language"] == "java"
+    listed = json.loads(run("list_missing_review_packs.py", "--json").stdout)
+    assert [r["slug"] for r in listed["staleLanguage"]] == ["done"]
+    text = run("list_missing_review_packs.py").stdout
+    assert "Stale language (regenerate):" in text and "python3 -> java" in text

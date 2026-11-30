@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
-import ast
 import json
 from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import ValidationError
 
-from ..config import Paths
+from ..config import Paths, load_settings
+from ..language_mode import expected_pack_languages
+from ..languages import check_syntax
 from ..schemas import PATTERN_TAXONOMY, CustomCards, ReviewPack
+from ..storage.problems import ProblemStore
 
 
 @dataclass
@@ -40,7 +42,8 @@ def _format_validation_error(exc: ValidationError) -> list[str]:
 RECOGNITION_LEVEL = "error"
 
 
-def validate_pack_file(path: Path, known_slugs: set[str], *, custom: bool = False) -> list[Issue]:
+def validate_pack_file(path: Path, known_slugs: set[str], *, custom: bool = False,
+                       expected_lang: dict[str, str] | None = None) -> list[Issue]:
     name = f"{path.parent.name}/{path.name}" if custom else path.name
     issues: list[Issue] = []
     try:
@@ -78,10 +81,13 @@ def validate_pack_file(path: Path, known_slugs: set[str], *, custom: bool = Fals
     if pack.canonical_approach and pack.canonical_approach not in {a.name for a in pack.approaches}:
         issues.append(Issue(name, "error", f"canonicalApproach '{pack.canonical_approach}' is not one of the approach names"))
     if pack.canonical_code:  # card `code` may be an excerpt, canonicalCode must be complete
-        try:
-            ast.parse(pack.canonical_code)
-        except SyntaxError as exc:
-            issues.append(Issue(name, "error", f"canonicalCode is not valid Python: {exc.msg} (line {exc.lineno})"))
+        if problem := check_syntax(pack.language, pack.canonical_code):
+            level, message = problem
+            verb = "is " if message.startswith("not valid") else ""
+            issues.append(Issue(name, level, f"canonicalCode {verb}{message}"))
+    expected = (expected_lang or {}).get(slug)
+    if expected and expected != pack.language:
+        issues.append(Issue(name, "warning", f"pack language {pack.language} ≠ resolved {expected}; regenerate"))
     recog = [c for c in pack.cards if c.rubric is not None and c.enabled]
     if len(recog) > 1:
         issues.append(Issue(name, "error", f"{len(recog)} enabled recognition cards; a pack has exactly one"))
@@ -104,8 +110,9 @@ def validate_pack_file(path: Path, known_slugs: set[str], *, custom: bool = Fals
 def validate_all(paths: Paths, known_slugs: set[str]) -> list[Issue]:
     issues: list[Issue] = []
     generated_ids: dict[str, set[str]] = {}
+    expected_lang = expected_pack_languages(ProblemStore(paths).load_all(), load_settings(paths))
     for f in sorted(paths.review_packs.glob("*.json")):
-        issues += validate_pack_file(f, known_slugs)
+        issues += validate_pack_file(f, known_slugs, expected_lang=expected_lang)
         try:
             generated_ids[f.stem] = {c["id"] for c in json.loads(f.read_text()).get("cards", [])}
         except Exception:

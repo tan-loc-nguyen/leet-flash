@@ -14,3 +14,9 @@ build/
 data/state/*.bak-*
 data/state/*.tmp
 *.tmp
+
+# User data — local only, never committed
+data/**
+!data/*/
+!data/review-packs/custom/
+!data/**/.gitkeep

@@ -1,4 +1,5 @@
 import asyncio
+from collections import Counter
 
 import httpx
 import pytest
@@ -6,9 +7,9 @@ import pytest
 from leetcode_review.config import Credentials
 from leetcode_review.leetcode.graphql import CredentialsExpiredError, CredentialsMissingError
 from leetcode_review.leetcode.provider import LeetCodeProvider
-from leetcode_review.schemas import Note
+from leetcode_review.schemas import Note, Problem
 from leetcode_review.storage.problems import ProblemStore, parse_slug
-from leetcode_review.sync import add_problem, sync_problems
+from leetcode_review.sync import SyncReport, add_problem, sync_problems
 from tests.conftest import make_pack
 
 
@@ -16,17 +17,17 @@ def run(coro):
     return asyncio.run(coro)
 
 
-def do_sync(paths, fake, creds, now, **kw):
+def do_sync(paths, fake, creds, now, provider_kw=None, **kw):
     async def go():
-        async with LeetCodeProvider(creds, transport=fake.transport()) as prov:
+        async with LeetCodeProvider(creds, transport=fake.transport(), **(provider_kw or {})) as prov:
             return await sync_problems(prov, ProblemStore(paths), now=now, **kw)
     return run(go())
 
 
-def test_import_creates_one_file_per_problem_with_python_solution(paths, fake, creds, now):
+def test_import_creates_one_file_per_problem_with_all_languages(paths, fake, creds, now):
     report = do_sync(paths, fake, creds, now)
     assert (report.solved_found, report.new, report.updated, report.unchanged) == (3, 3, 0, 0)
-    assert report.with_python == 2 and report.python_unavailable == 1
+    assert report.languages == Counter({"python3": 2, "cpp": 2}) and report.without_submission == 0
     assert sorted(f.stem for f in paths.problems.glob("*.json")) == ["lonely-cpp", "two-sum", "valid-parentheses"]
     two = ProblemStore(paths).get("two-sum")
     assert two.status == "solved" and two.leetcode_id == "1" and two.difficulty == "Easy"
@@ -34,7 +35,12 @@ def test_import_creates_one_file_per_problem_with_python_solution(paths, fake, c
     assert "old" in two.latest_submission.code          # newest ACCEPTED python3, not the wrong answer/cpp
     assert two.latest_submission.submission_id == "102"
     assert two.constraints == ["1 <= n <= 10"] and two.problem_statement.startswith("Statement.")
-    assert ProblemStore(paths).get("lonely-cpp").latest_submission is None  # still imported
+    assert set(two.submissions) == {"cpp", "python3"}
+    assert two.submissions["cpp"].code == "// cpp" and two.submissions["cpp"].language == "C++"
+    assert two.submissions["python3"] == two.latest_submission
+    assert two.latest_submission.submitted_at == two.last_submitted_at is not None
+    lonely = ProblemStore(paths).get("lonely-cpp")
+    assert lonely.latest_submission.lang == "cpp" and lonely.latest_submission.code == "// only cpp"
 
 
 def test_sync_is_idempotent_and_does_not_rewrite_unchanged_files(paths, fake, creds, now):
@@ -171,3 +177,61 @@ def test_sync_maintains_solved_list_without_dropping_entries(paths, fake, creds,
     before = (paths.lists / "solved.json").read_bytes()
     do_sync(paths, fake, creds, now)
     assert (paths.lists / "solved.json").read_bytes() == before
+
+
+# ------------------------------------------------------------------ several languages
+
+
+def test_resync_skips_details_for_unchanged_submissions(paths, fake, creds, now):
+    do_sync(paths, fake, creds, now)
+    assert fake.calls.count("submissionDetails") == 4
+    fake.calls.clear()
+    do_sync(paths, fake, creds, now.replace(hour=15))
+    assert fake.calls.count("submissionDetails") == 0
+
+
+def test_new_submission_in_one_language_fetches_only_that_one(paths, fake, creds, now):
+    do_sync(paths, fake, creds, now)
+    fake.calls.clear()
+    fake.add_submission("two-sum", 104, "cpp", "Accepted", 1700009999, "// newer cpp")
+    report = do_sync(paths, fake, creds, now.replace(day=2))
+    assert fake.calls.count("submissionDetails") == 1 and report.updated == 1
+    two = ProblemStore(paths).get("two-sum")
+    assert two.latest_submission.lang == "cpp" and two.latest_submission.code == "// newer cpp"
+    assert "old" in two.submissions["python3"].code
+
+
+def test_language_beyond_page_cap_is_ignored(paths, fake, creds, now):
+    subs = [(500, "cpp", "Accepted", 1600000000, "// ancient")]
+    subs += [(600 + i, "python3", "Accepted", 1700000000 + i, f"# {i}") for i in range(25)]
+    fake.add_problem("busy", 50, "Busy", subs=subs)
+    report = do_sync(paths, fake, creds, now, provider_kw={"max_submission_pages": 1}, only={"busy"})
+    assert set(ProblemStore(paths).get("busy").submissions) == {"python3"} and report.errors == []
+
+
+def test_language_no_longer_returned_keeps_its_stored_solution(paths, fake, creds, now):
+    do_sync(paths, fake, creds, now)
+    fake.submissions["two-sum"] = [s for s in fake.submissions["two-sum"] if s["lang"] != "cpp"]
+    do_sync(paths, fake, creds, now.replace(day=2))
+    assert ProblemStore(paths).get("two-sum").submissions["cpp"].code == "// cpp"
+
+
+def test_old_format_file_resync_reuses_stored_code(paths, fake, creds, now):
+    do_sync(paths, fake, creds, now)
+    store = ProblemStore(paths)
+    raw = store.get("valid-parentheses").to_json()
+    raw.pop("submissions")
+    raw["latestSubmission"] = {"submissionId": "201", "language": "Python3", "code": "stored"}
+    store.save(Problem.model_validate(raw))
+    fake.calls.clear()
+    do_sync(paths, fake, creds, now.replace(day=2), only={"valid-parentheses"})
+    after = store.get("valid-parentheses")
+    assert fake.calls.count("submissionDetails") == 0
+    assert after.latest_submission.code == "stored" and after.latest_submission.submitted_at
+
+
+def test_report_format_lists_languages():
+    text = SyncReport(languages=Counter({"python3": 2, "cpp": 2, "java": 5}), without_submission=1).format()
+    assert "Solved in: Java (5), C++ (2), Python3 (2)" in text
+    assert "1 without an accepted submission" in text
+    assert "Solved in" not in SyncReport().format()
