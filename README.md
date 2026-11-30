@@ -9,7 +9,7 @@
 
 You solved it three weeks ago. Could you explain it today? There's no app: your coding agent, [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex), asks you short questions, records your answers and brings each problem back for review.
 
-```text
+```console
 > Start today's review
 
   Problem 1/10 — Two Sum · Easy
