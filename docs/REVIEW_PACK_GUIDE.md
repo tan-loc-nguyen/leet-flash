@@ -138,10 +138,3 @@ Guidelines:
   `"source": "manual"`, and are never touched by scaffolding or regeneration
   (`scripts/add_card.py`). Their ids must not collide with generated ids (the validator checks).
 * Notes (`scripts/add_note.py`) live in the problem JSON and are shown at the start of that problem's review.
-
-## Seed examples
-
-`two-sum`, `valid-parentheses`, `longest-substring-without-repeating-characters`,
-`binary-search` and `3sum` are hand-written reference packs demonstrating every question type,
-prompt variants, incorrect-option explanations, alternative approaches and complexity cards.
-Imitate their depth.
