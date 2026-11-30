@@ -249,12 +249,87 @@ def test_solution_code_preference():
     from types import SimpleNamespace as NS
     from leetcode_review.review.session import ReviewEngine
     card = NS(category="time_complexity", code=None)
-    sub = NS(code="def f(): pass")
+    sub = NS(code="def f(): pass", lang="python3")
     f = ReviewEngine._solution_code
-    assert f(card, NS(latest_submission=sub), NS(canonical_code="def g(): pass", personal_solution=None))["label"] == "Canonical solution"
-    assert f(card, NS(latest_submission=sub), NS(canonical_code=None, personal_solution=NS(is_optimal=True)))["label"] == "Your accepted solution"
-    assert f(card, NS(latest_submission=sub), NS(canonical_code=None, personal_solution=NS(is_optimal=False))) is None
-    assert f(NS(category="pattern", code=None), NS(latest_submission=sub), NS(canonical_code="x", personal_solution=None)) is None
+
+    def pack(language="python3", code=None, mine=None):
+        return NS(language=language, canonical_code=code, personal_solution=mine)
+
+    assert f(card, sub, pack(code="def g(): pass")) == {
+        "label": "Canonical solution", "code": "def g(): pass", "language": "Python3", "fence": "python"}
+    assert f(card, None, pack("cpp", code="int f();"))["fence"] == "cpp"
+    assert f(card, sub, pack(mine=NS(is_optimal=True)))["label"] == "Your accepted solution"
+    assert f(card, sub, pack(mine=NS(is_optimal=False))) is None
+    assert f(card, sub, pack("java")) is None                      # complexity must describe code in the pack language
+    assert f(card, NS(code="x", lang=None), pack())["fence"] == "python"
+    assert f(NS(category="pattern", code=None), sub, pack(code="x")) is None
+
+
+# ------------------------------------------------------------------ languages
+
+
+CPP = {"submissionId": "2", "language": "C++", "lang": "cpp", "code": "// mine"}
+PY = {"submissionId": "1", "language": "Python3", "lang": "python3", "code": "# mine"}
+
+
+def language_engine(paths, now, *subs, main="python3", cards=None):
+    """One problem with the given submissions (the last is the latest), reviewed in main mode."""
+    make_problem(paths, "solo", submissions={s["lang"]: s for s in subs}, latest_submission=subs[-1])
+    make_pack(paths, "solo", cards=cards)
+    engine = ReviewEngine(paths, clock=lambda: now)
+    engine.settings.update(languageMode="main", mainLanguage=main)
+    engine.start(mode="cram", target=1, seed=1)
+    return engine
+
+
+def first_complexity_question(engine):
+    q = engine.next_question()
+    while q["card"]["category"] not in ("time_complexity", "space_complexity"):
+        engine.answer(result="correct")
+        q = engine.next_question()
+    return q
+
+
+def test_complexity_question_does_not_show_code_in_another_language(paths, now):
+    assert first_complexity_question(language_engine(paths, now, CPP))["solutionCode"] is None
+
+
+def test_complexity_question_shows_the_main_language_solution(paths, now):
+    q = first_complexity_question(language_engine(paths, now, PY, CPP))   # latest is C++, main is python3
+    assert q["solutionCode"] == {"label": "Your accepted solution", "code": "# mine",
+                                 "language": "Python3", "fence": "python"}
+
+
+def test_card_and_reveal_carry_the_code_fence(paths, now):
+    from tests.conftest import free
+    quoted = {**free("solo-quote"), "code": "// quoted", "codeLanguage": "cpp"}
+    engine = language_engine(paths, now, CPP, cards=[quoted])
+    assert engine.next_question()["card"]["fence"] == "cpp"
+    assert engine.reveal()["fence"] == "cpp"
+
+
+def test_card_fence_defaults_to_the_pack_language(paths, now):
+    engine = language_engine(paths, now, CPP)
+    assert engine.next_question()["card"]["fence"] == "python"
+    assert engine.reveal()["fence"] == "python"
+
+
+def test_forgot_and_hint_name_the_solution_language(paths, now):
+    engine = language_engine(paths, now, CPP)   # main python3, only a C++ solution: still shown, labelled
+    engine.next_question()
+    hint = engine.hint()
+    while hint["hintNumber"] < hint["of"]:
+        hint = engine.hint()
+    assert (hint["kind"], hint["content"], hint["language"], hint["fence"]) == ("user_solution", "// mine", "C++", "cpp")
+    material = engine.forgot()["recallMaterial"]
+    assert material["userSolution"] == {"language": "C++", "fence": "cpp", "code": "// mine"}
+    assert "pythonSolution" not in material
+
+
+def test_forgot_without_a_submission_has_no_user_solution(engine):
+    engine.start("daily", seed=2)
+    engine.next_question()
+    assert engine.forgot()["recallMaterial"]["userSolution"] is None
 
 
 def test_patterns_are_hidden_until_the_pattern_card_is_answered(engine):

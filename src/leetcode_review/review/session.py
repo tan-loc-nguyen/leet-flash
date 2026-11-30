@@ -15,7 +15,9 @@ from .. import config as C
 from ..catalog import Catalog, Filters
 from ..config import Paths, load_settings
 from ..content.loader import enabled_cards
-from ..schemas import Card, ProblemState
+from ..language_mode import resolve, solution_lang
+from ..languages import get as get_language
+from ..schemas import Card, ProblemState, ReviewPack, Submission
 from ..storage.atomic_write import atomic_write_json, read_json
 from ..storage.history import append_event
 from ..storage.review_state import ReviewStateStore
@@ -37,6 +39,10 @@ RECOGNITION_GRADING = (
     "missing = none given; wrong = a property that is not there or does not point to the technique. "
     "The engine derives the result; do not be generous."
 )
+
+
+def _fence(card: Card, pack: ReviewPack) -> str:
+    return get_language(card.code_language or pack.language).fence
 
 
 class SessionError(Exception):
@@ -256,8 +262,9 @@ class ReviewEngine:
                 "prompt": pres["prompt"],
                 "options": pres["options"],
                 "code": card.code,
+                "fence": _fence(card, cat.packs[p.slug]),
             },
-            "solutionCode": self._solution_code(card, p, cat.packs[prob["slug"]]),
+            "solutionCode": self._solution_code(card, self._user_solution(p), cat.packs[p.slug]),
             "hintsUsed": prob["hintLevel"],
         }
 
@@ -278,22 +285,36 @@ class ReviewEngine:
     def _patterns(cat: Catalog, slug: str) -> list[str]:
         return cat.patterns(slug) or cat.problems[slug].tags
 
+    def _user_solution(self, problem) -> Submission | None:
+        return resolve(problem, self.settings).user_solution
+
     @staticmethod
-    def _solution_code(card: Card, problem, pack) -> dict | None:
+    def _solution_code(card: Card, sub: Submission | None, pack) -> dict | None:
         """Code to read while answering a complexity question, so the answer is derived rather than memorised.
 
-        Preference: the pack's canonical code; else the user's accepted Python when it is the optimal approach
-        (or the pack makes no claim about it). Never show code whose complexity differs from the card's answer.
+        Preference: the pack's canonical code; else the user's accepted solution when it is in the pack's language
+        and is the optimal approach (or the pack makes no claim about it). Never show code whose complexity
+        differs from the card's answer.
         """
         if card.category not in ("time_complexity", "space_complexity") or card.code:
             return None
+        language = get_language(pack.language)
+        shown = {"language": language.name, "fence": language.fence}
         if pack.canonical_code:
-            return {"label": "Canonical solution", "code": pack.canonical_code}
-        sub = problem.latest_submission
+            return {"label": "Canonical solution", "code": pack.canonical_code, **shown}
         mine = pack.personal_solution
-        if sub and sub.code.strip() and (mine is None or mine.is_optimal is not False):
-            return {"label": "Your accepted solution", "code": sub.code}
+        if (sub and sub.code.strip() and solution_lang(sub) == pack.language
+                and (mine is None or mine.is_optimal is not False)):
+            return {"label": "Your accepted solution", "code": sub.code, **shown}
         return None
+
+    def _solution_payload(self, problem) -> dict | None:
+        """The user's own solution with its language, which may differ from the pack's."""
+        sub = self._user_solution(problem)
+        if sub is None:
+            return None
+        language = get_language(solution_lang(sub))
+        return {"language": language.name, "fence": language.fence, "code": sub.code}
 
     # ------------------------------------------------------------------ answering
     def reveal(self) -> dict:
@@ -305,7 +326,8 @@ class ReviewEngine:
         card = self._current_card(cur[1], cat)
         out = {"card": card.id, "type": card.type, "category": card.category, "answer": card.answer,
                "acceptedAnswers": card.accepted_answers, "keyPoints": card.key_points,
-               "explanation": card.explanation, "code": card.code}
+               "explanation": card.explanation, "code": card.code,
+               "fence": _fence(card, cat.packs[cur[1]["slug"]])}
         if card.rubric:
             out["rubric"] = card.rubric.to_json()
             out["grading"] = RECOGNITION_GRADING
@@ -452,7 +474,7 @@ class ReviewEngine:
                 "invariant": pack.invariant,
                 "approaches": [a.to_json() for a in pack.approaches],
                 "personalSolution": pack.personal_solution.to_json() if pack.personal_solution else None,
-                "pythonSolution": p.latest_submission.code if p.latest_submission else None,
+                "userSolution": self._solution_payload(p),
                 "notes": [n.text for n in p.notes],
             },
             "protocol": "Show the summary first and give the user a chance to recall; reveal insight/approach/"
@@ -479,6 +501,7 @@ class ReviewEngine:
             raise SessionError("No open problem.")
         _, prob = cur
         p, pack = cat.problems[prob["slug"]], cat.packs[prob["slug"]]
+        solution = self._solution_payload(p)
         ladder = [
             ("summary", pack.summary),
             ("pattern", ", ".join(pack.patterns)),
@@ -486,7 +509,7 @@ class ReviewEngine:
             ("main_insight", pack.main_insight),
             ("approach", "\n".join(f"{a.name}: {a.summary} (time {a.time_complexity}, space {a.space_complexity})"
                                    for a in pack.approaches)),
-            ("python_solution", p.latest_submission.code if p.latest_submission else None),
+            ("user_solution", solution["code"] if solution else None),
         ]
         ladder = [(k, v) for k, v in ladder if v]
         level = prob["hintLevel"]
@@ -496,6 +519,8 @@ class ReviewEngine:
         self._commit(data, sess)
         kind, content = ladder[level]
         out = {"hintNumber": level + 1, "of": len(ladder), "kind": kind, "content": content}
+        if kind == "user_solution":
+            out |= {"language": solution["language"], "fence": solution["fence"]}
         if self._current_card(prob, cat).rubric is not None:
             out["warning"] = "The recognition card is open: after a hint the best it can score is Partial."
         return out
