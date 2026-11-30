@@ -30,7 +30,8 @@ def test_missing_scaffold_validate_query_flow(paths, run):
     make_problem(paths, "has-pack", leetcode_id=2)
     make_pack(paths, "has-pack", cards=valid_cards("has-pack"))
     missing = json.loads(run("list_missing_review_packs.py", "--json").stdout)
-    assert missing == [{"leetcodeId": "1", "slug": "two-sum", "title": "Two Sum", "status": "missing"}]
+    assert missing == {"missing": [{"leetcodeId": "1", "slug": "two-sum", "title": "Two Sum", "status": "missing"}],
+                       "staleLanguage": []}
     assert "Wrote skeleton" in run("scaffold_review_pack.py", "two-sum").stdout
     assert "already exists" in run("scaffold_review_pack.py", "two-sum").stdout
     assert run("scaffold_review_pack.py", "nope", check=False).returncode != 0
@@ -254,3 +255,16 @@ def test_set_language_main_and_table(paths, run):
     assert "Mode: main (ruby)" in run("set_language.py", "--main", "ruby").stdout  # detected but unregistered
     assert "Mode: per-problem" in run("set_language.py", "--per-problem").stdout
     assert json.loads(paths.settings.read_text())["mainLanguage"] == "ruby"
+
+
+def test_scaffold_and_stale_list_follow_the_language_mode(paths, run):
+    make_problem(paths, "done", latest_submission={"submissionId": "1", "language": "Python3", "code": "x"})
+    make_pack(paths, "done", cards=valid_cards("done"))
+    make_problem(paths, "todo", latest_submission={"submissionId": "2", "language": "Python3", "code": "x"})
+    run("set_language.py", "--main", "java")
+    run("scaffold_review_pack.py", "todo")
+    assert json.loads((paths.review_packs / "todo.json").read_text())["language"] == "java"
+    listed = json.loads(run("list_missing_review_packs.py", "--json").stdout)
+    assert [r["slug"] for r in listed["staleLanguage"]] == ["done"]
+    text = run("list_missing_review_packs.py").stdout
+    assert "Stale language (regenerate):" in text and "python3 -> java" in text

@@ -50,3 +50,9 @@ def resolve(problem: Problem, settings: dict, fallback_lang: str = DEFAULT_SLUG)
     if settings.get("languageMode") == MAIN and main:
         return Resolved(main, problem.submissions.get(main) or latest)
     return Resolved(solution_lang(latest) if latest else fallback_lang, latest)
+
+
+def expected_pack_languages(problems: dict[str, Problem], settings: dict) -> dict[str, str]:
+    """Problem slug -> language its pack should be written in."""
+    fallback = fallback_language(problems.values())
+    return {slug: resolve(p, settings, fallback).pack_lang for slug, p in problems.items()}
