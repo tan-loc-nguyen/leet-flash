@@ -3,7 +3,7 @@
   uv run python scripts/add_problem.py minimum-window-substring
   uv run python scripts/add_problem.py https://leetcode.com/problems/minimum-window-substring/ two-sum ...
   uv run python scripts/add_problem.py --file slugs.txt
-A later sync_leetcode.py converts them to solved (and fetches your Python solution) once you solve them.
+A later sync_leetcode.py converts them to solved (and fetches your accepted solution) once you solve them.
 Existing problems are never overwritten.
 """
 

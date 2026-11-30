@@ -110,3 +110,29 @@ def test_pack_defaults_to_python3():
 
 def recog_card() -> Card:
     return Card.model_validate({**recog("recog-a"), "codeLanguage": None})
+
+
+# ------------------------------------------------------------------ never reject valid code
+
+
+def test_checker_that_fails_without_parsing_the_file_is_a_warning(monkeypatch):
+    """E.g. a rustup/version-manager shim whose tool is not installed: non-zero exit, nothing about our file."""
+    broken = ("sh", "-c", "echo \"error: 'rustfmt' is not installed for this toolchain\" >&2; exit 1", "{file}")
+    monkeypatch.setitem(LANGUAGES, "rust", replace(LANGUAGES["rust"], check=broken))
+    level, msg = check_syntax("rust", "fn main() {}")
+    assert level == "warning" and msg.startswith("syntax not checked:") and "not installed" in msg
+
+
+def test_rust_checker_parses_the_current_edition():
+    assert LANGUAGES["rust"].check[1:3] == ("--edition", "2021")
+
+
+@pytest.mark.skipif(shutil.which("gofmt") is None, reason="gofmt not installed")
+def test_go_code_with_its_own_package_clause_is_accepted():
+    assert check_syntax("golang", "// solution\npackage main\n\nfunc f() {}\n") is None
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_checker_error_hides_the_temp_path():
+    _, msg = check_syntax("javascript", "var = ;")
+    assert msg.startswith("JavaScript syntax error: snippet.js:1")

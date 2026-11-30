@@ -1,4 +1,4 @@
-"""Import all solved LeetCode problems (statement, metadata, latest accepted Python solution).
+"""Import all solved LeetCode problems (statement, metadata, newest accepted solution per language).
 
 Safe to re-run; equivalent to sync_leetcode.py. Needs credentials (scripts/set_credentials.py).
 """

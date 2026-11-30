@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -32,7 +33,7 @@ LANGUAGES: dict[str, Language] = {lang.slug: lang for lang in (
     Language("javascript", "JavaScript", "javascript", ".js", ("node", "--check", "{file}")),
     Language("golang", "Go", "go", ".go", ("gofmt", "-e", "{file}"), "package main\n"),
     # `--emit stdout` fails only on parse errors; `--check` would also fail on formatting differences.
-    Language("rust", "Rust", "rust", ".rs", ("rustfmt", "--emit", "stdout", "{file}")),
+    Language("rust", "Rust", "rust", ".rs", ("rustfmt", "--edition", "2021", "--emit", "stdout", "{file}")),
     Language("java", "Java", "java"),
     Language("cpp", "C++", "cpp"),
     Language("typescript", "TypeScript", "typescript"),
@@ -71,8 +72,11 @@ def check_syntax(slug: str, code: str, *, timeout: float = 10.0) -> tuple[str, s
     if shutil.which(tool) is None:
         return "warning", f"syntax not checked: {tool} not found"
 
+    preamble = lang.preamble
+    if preamble.startswith("package ") and re.search(r"^package\s", code, re.MULTILINE):
+        preamble = ""  # the code has its own package clause; a second one would be a false error
     with tempfile.NamedTemporaryFile("w", suffix=lang.ext, delete=False, encoding="utf-8") as f:
-        f.write(lang.preamble + code)
+        f.write(preamble + code)
     try:
         result = subprocess.run([f.name if a == "{file}" else a for a in lang.check],
                                 capture_output=True, text=True, timeout=timeout)
@@ -84,5 +88,11 @@ def check_syntax(slug: str, code: str, *, timeout: float = 10.0) -> tuple[str, s
         os.unlink(f.name)
     if result.returncode == 0:
         return None
-    output = (result.stderr.strip() or result.stdout.strip()).replace(f.name, f"snippet{lang.ext}")
-    return "error", f"{lang.name} syntax error: " + " | ".join(output.splitlines()[:3])
+    output = result.stderr.strip() or result.stdout.strip()
+    file_name = os.path.basename(f.name)
+    summary = " | ".join(output.splitlines()[:3])
+    if file_name not in output:  # a parse error names the file; otherwise the tool itself failed (e.g. a broken shim)
+        return "warning", f"syntax not checked: {tool} failed: {summary or f'exit code {result.returncode}'}"
+    # The tool may print the resolved path (macOS: /private/var/...), so replace the whole path.
+    summary = re.sub(rf"[^\s'\"]*{re.escape(file_name)}", f"snippet{lang.ext}", summary)
+    return "error", f"{lang.name} syntax error: {summary}"
