@@ -239,7 +239,7 @@ touch `data/review-packs/custom/`.
 * Run `uv run pytest` after changing code. Tests use temporary folders and a fake LeetCode; keep them independent of
   my `data/` and of real credentials.
 * Keep behaviour aligned with `docs/SRS.md` (update the docs if tunables change in `config.py`).
-* To add a language, see *Adding a language* in `README.md`.
+* To add a language, see *Adding a language* in `docs/ARCHITECTURE.md`.
 
 ## Repository map
 

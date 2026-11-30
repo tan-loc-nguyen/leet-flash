@@ -47,6 +47,22 @@ never lost across versions; pack models are strict so typos are caught by the va
 * `review/session.py` — `ReviewEngine`: start/next/answer/reveal/hint/forgot/skip/abort with immediate persistence.
 * `stats.py`, `rebuild.py`, `cli.py` — reporting, state rebuild, script helpers.
 
+## Adding a language
+
+Any LeetCode language already works: without an entry it is shown by its LeetCode slug and its syntax is not checked.
+To give it a proper name, code fence and optional check, add one entry to `LANGUAGES` in
+`src/leetcode_review/languages.py`:
+
+```python
+Language("ruby", "Ruby", "ruby", ".rb", ("ruby", "-c", "{file}")),
+#        slug    name    fence   ext    parse-only command (optional); `preamble=` is added before checking
+```
+
+The slug is LeetCode's `lang` value. The checker must be **parse-only**: type checkers (`javac`, `g++`, `tsc`) reject
+valid LeetCode snippets because of implicit imports and judge-defined types such as `TreeNode`. A checker that is not
+installed only produces a warning. Add the slug to `test_every_entry_is_complete`, then run
+`uv run pytest tests/test_languages.py`.
+
 ## Review pack lifecycle
 
 Pack files are canonical generated content. Cards have **stable ids**; statistics are keyed by id, so regenerating a pack keeps
