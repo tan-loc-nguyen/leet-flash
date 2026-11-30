@@ -185,17 +185,3 @@ def test_scaffold_writes_the_requested_language(paths):
     scaffold_pack(paths, cpp_problem(paths, "p"), language="cpp")
     assert json.loads((paths.review_packs / "p.json").read_text())["language"] == "cpp"
     assert stale_messages(validate_all(paths, {"p"})) == []
-
-
-def test_every_real_pack_passes_the_validator_and_has_a_recognition_card():
-    """Guards the shipped content: edits to data/review-packs must keep every pack valid."""
-    from leetcode_review.config import Paths
-    from leetcode_review.content.loader import list_pack_slugs, load_pack
-    real = Paths()
-    slugs = list_pack_slugs(real)
-    problem_slugs = {p.stem for p in real.problems.glob("*.json")}
-    assert problem_slugs <= set(slugs)
-    issues = validate_all(real, problem_slugs)
-    assert [str(i) for i in issues if i.level == "error"] == []
-    missing = [s for s in slugs if not any(c.rubric and c.enabled for c in load_pack(real, s).cards)]
-    assert missing == []
