@@ -2,7 +2,7 @@
 
 Spaced-repetition interview practice for the LeetCode problems you've already solved.
 
-You solved it three weeks ago. Could you explain it today? There's no app: [Claude Code](https://claude.com/claude-code) asks you short questions, records your answers and brings each problem back for review.
+You solved it three weeks ago. Could you explain it today? There's no app: your coding agent, [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex), asks you short questions, records your answers and brings each problem back for review.
 
 ```text
 > Start today's review
@@ -35,14 +35,14 @@ You solved it three weeks ago. Could you explain it today? There's no app: [Clau
 
 ## Quick start
 
-You need [uv](https://docs.astral.sh/uv/getting-started/installation/), git and Claude Code.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/), git, and Claude Code or Codex.
 
 ```sh
 git clone https://github.com/tan-loc-nguyen/leet-flash.git
 cd leet-flash
 uv sync
 uv run python scripts/set_credentials.py   # hidden prompts
-claude
+claude                                     # or: codex
 ```
 
 The script asks for your `LEETCODE_SESSION` cookie (`csrftoken` is optional). Find it in your browser's dev tools on leetcode.com, under Application or Storage → Cookies. Run the script in your own terminal, so the cookie never enters a chat.
@@ -54,6 +54,8 @@ Import my LeetCode problems.
 Generate review packs for 10 problems.
 Start today's review.
 ```
+
+Codex blocks network access by default, so approve the commands that import and sync when it asks.
 
 A review pack holds one problem's questions, and only problems with a pack can be reviewed. Later, try `Quiz me on my weak problems`, `Drill my patterns`, `Interview mode: 8 Medium problems` or `What am I weakest at?`
 
@@ -72,13 +74,13 @@ Import and sync send your cookie to LeetCode. Anything the agent reads, includin
 
 ## Cost and limits
 
-leet-flash is free and needs no extra AI API key, but you need a Claude plan or API key for Claude Code. Writing packs uses the most, so generate them in batches.
+leet-flash is free and its scripts call no AI service, but your agent needs its own plan or API key. Writing packs uses the most, so generate them in batches.
 
 It isn't affiliated with LeetCode. It uses LeetCode's unofficial API, so import and sync can break. Problem statements remain LeetCode's content: keep them for your own study.
 
 ## More
 
-- [Agent rules](CLAUDE.md): what you can say and how answers are graded
+- [Agent rules](AGENTS.md): how the agent runs reviews and grades answers
 - [Scheduling](docs/SRS.md): levels, intervals and how problems are picked
 - [Review packs](docs/REVIEW_PACK_GUIDE.md): the format and what makes a good question
 - [Architecture](docs/ARCHITECTURE.md): storage, code and adding a language
