@@ -168,6 +168,8 @@ DEFAULT_SETTINGS = {
     "unlistedTopicWeight": DEFAULT_UNLISTED_TOPIC_WEIGHT,
     "cardsPerProblem": 4,  # 3-5 recommended
     "showStatement": True,  # include the problem statement with the first question of each problem
+    "languageMode": "per-problem",  # or "main": every pack in mainLanguage (scripts/set_language.py)
+    "mainLanguage": None,  # LeetCode lang slug, used when languageMode is "main"
     "leetcodeRequestDelaySeconds": 0.4,
 }
 

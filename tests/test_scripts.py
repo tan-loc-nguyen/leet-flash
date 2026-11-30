@@ -233,3 +233,24 @@ def test_review_cli_recognition_and_drill_flow(paths, run):
     event = [json.loads(line) for line in paths.history.read_text().splitlines()][0]
     assert event["userText"] == "two pointers, sorted" and event["technique"] == "accepted" and event["mode"] == "drill"
     assert "Pattern recognition" in run("stats.py").stdout
+
+
+def test_set_language_rejects_unknown(paths, run):
+    before = paths.settings.read_bytes()
+    p = run("set_language.py", "--main", "c++", check=False)
+    assert p.returncode == 2
+    assert "Unknown language 'c++'. Use one of:" in p.stderr and "cpp" in p.stderr
+    assert paths.settings.read_bytes() == before
+
+
+def test_set_language_main_and_table(paths, run):
+    make_problem(paths, "a", latest_submission={"submissionId": "1", "language": "C++", "code": "x"})
+    make_problem(paths, "b", latest_submission={"submissionId": "2", "language": "ruby", "lang": "ruby", "code": "y"})
+    table = run("set_language.py").stdout
+    assert "cpp" in table and "C++" in table and "ruby" in table and "Mode: per-problem" in table
+    assert "Mode: main (cpp)" in run("set_language.py", "--main", "cpp").stdout
+    raw = json.loads(paths.settings.read_text())
+    assert (raw["languageMode"], raw["mainLanguage"], raw["dailyProblemTarget"]) == ("main", "cpp", 10)
+    assert "Mode: main (ruby)" in run("set_language.py", "--main", "ruby").stdout  # detected but unregistered
+    assert "Mode: per-problem" in run("set_language.py", "--per-problem").stdout
+    assert json.loads(paths.settings.read_text())["mainLanguage"] == "ruby"
