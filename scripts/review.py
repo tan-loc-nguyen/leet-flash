@@ -12,7 +12,7 @@
   review.py forgot                    # "I don't remember this problem"
   review.py skip | status | abort
 
-See CLAUDE.md for the full interaction protocol.
+See AGENTS.md for the full interaction protocol.
 """
 
 import argparse

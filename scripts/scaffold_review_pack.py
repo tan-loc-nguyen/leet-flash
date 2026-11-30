@@ -26,6 +26,6 @@ if written:
     print(f"Wrote skeleton data/review-packs/{slug}.json (language: {pack.language}; "
           f"suggested patterns: {pack.patterns or 'none'}).")
     print("Next: write the pack, including its recognition card (id recog-<slug>, with a rubric); "
-          "see CLAUDE.md > Pack generation and docs/REVIEW_PACK_GUIDE.md.")
+          "see AGENTS.md > Pack generation and docs/REVIEW_PACK_GUIDE.md.")
 else:
     print(f"data/review-packs/{slug}.json already exists; left untouched (use --force to overwrite).")

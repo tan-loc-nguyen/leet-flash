@@ -18,6 +18,7 @@ one file per problem / per pack** (no giant file).
 | `data/state/review-state.json` | per-problem scheduling + per-card/category stats | review engine / rebuild |
 | `data/state/review-history.jsonl` | audit log (1 line per answer, 1 per finished problem) | review engine |
 | `data/state/sessions.json` | active/finished sessions for resume | review engine |
+| `data/state/card-flags.jsonl` | cards flagged as malformed; flagging never edits a pack | flag_card |
 | `data/state/settings.json` | user settings | user |
 | `.local/leetcode_credentials.json` | cookies (gitignored) | set_credentials |
 
@@ -46,6 +47,22 @@ never lost across versions; pack models are strict so typos are caught by the va
 * `review/cards.py` — card selection, prompt rotation, MCQ shuffling, fill-blank normalisation.
 * `review/session.py` — `ReviewEngine`: start/next/answer/reveal/hint/forgot/skip/abort with immediate persistence.
 * `stats.py`, `rebuild.py`, `cli.py` — reporting, state rebuild, script helpers.
+
+## Adding a language
+
+Any LeetCode language already works: without an entry it is shown by its LeetCode slug and its syntax is not checked.
+To give it a proper name, code fence and optional check, add one entry to `LANGUAGES` in
+`src/leetcode_review/languages.py`:
+
+```python
+Language("ruby", "Ruby", "ruby", ".rb", ("ruby", "-c", "{file}")),
+#        slug    name    fence   ext    parse-only command (optional); `preamble=` is added before checking
+```
+
+The slug is LeetCode's `lang` value. The checker must be **parse-only**: type checkers (`javac`, `g++`, `tsc`) reject
+valid LeetCode snippets because of implicit imports and judge-defined types such as `TreeNode`. A checker that is not
+installed only produces a warning. Add the slug to `test_every_entry_is_complete`, then run
+`uv run pytest tests/test_languages.py`.
 
 ## Review pack lifecycle
 
