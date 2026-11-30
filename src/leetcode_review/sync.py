@@ -7,14 +7,16 @@ so a sync can never erase them.
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 
 from .content.loader import refresh_solved_list
 from .leetcode.graphql import CredentialsExpiredError, CredentialsMissingError, LeetCodeAPIError
-from .leetcode.normalize import ProblemDetails, SolvedSummary
-from .leetcode.provider import LeetCodeProvider
+from .languages import get as get_language
+from .leetcode.normalize import ProblemDetails, SolvedSummary, recency_key
+from .leetcode.provider import AcceptedSubmission, LeetCodeProvider
 from .schemas import Problem
 from .storage.problems import ProblemStore, parse_slug, problem_url
 from .timeutil import iso
@@ -26,8 +28,8 @@ class SyncReport:
     new: int = 0
     updated: int = 0
     unchanged: int = 0
-    with_python: int = 0
-    python_unavailable: int = 0
+    languages: Counter[str] = field(default_factory=Counter)  # slug -> problems with an accepted submission
+    without_submission: int = 0
     converted_to_solved: list[str] = field(default_factory=list)
     new_slugs: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
@@ -40,9 +42,11 @@ class SyncReport:
             f"{self.new} newly imported",
             f"{self.updated} updated",
             f"{self.unchanged} unchanged",
-            f"{self.with_python} have Python solutions",
-            f"{self.python_unavailable} accepted Python submissions unavailable",
+            f"{self.without_submission} without an accepted submission",
         ]
+        if self.languages:
+            counts = sorted(((get_language(s).name, n) for s, n in self.languages.items()), key=lambda c: (-c[1], c[0]))
+            lines.append("Solved in: " + ", ".join(f"{name} ({n})" for name, n in counts))
         if self.converted_to_solved:
             lines.append(f"{len(self.converted_to_solved)} converted unsolved -> solved: "
                          + ", ".join(self.converted_to_solved))
@@ -61,7 +65,7 @@ def merge_problem(
     existing: Problem | None,
     summary: SolvedSummary,
     details: ProblemDetails | None,
-    submission,  # AcceptedSubmission | None
+    submissions: dict[str, AcceptedSubmission],
     now: datetime,
 ) -> Problem:
     """Build the post-sync Problem, preserving everything we do not own (notes, extras)."""
@@ -86,11 +90,12 @@ def merge_problem(
             prob.problem_statement = details.statement
             prob.constraints = details.constraints
         prob.hints = details.hints or prob.hints
-    if submission:
-        prob.latest_submission = submission.submission
-        if submission.submission.lang:
-            prob.submissions[submission.submission.lang] = submission.submission
-        prob.last_submitted_at = submission.submitted_at
+    if submissions:
+        # A language that is no longer returned (e.g. beyond the page cap) keeps its stored solution.
+        prob.submissions |= {lang: a.submission for lang, a in submissions.items()}
+        latest = max(prob.submissions.values(), key=lambda s: recency_key(s.submitted_at, s.submission_id))
+        prob.latest_submission = latest
+        prob.last_submitted_at = latest.submitted_at
     return prob
 
 
@@ -122,15 +127,16 @@ async def sync_problems(
                 raise
             except LeetCodeAPIError as exc:
                 report.errors.append(f"{slug}: could not fetch problem details ({exc})")
-        submission = None
+        submissions: dict[str, AcceptedSubmission] = {}
         try:
-            submission = await provider.get_latest_accepted_submission(slug)
+            submissions = await provider.get_accepted_submissions(
+                slug, known=existing.submissions if existing else None)
         except (CredentialsExpiredError, CredentialsMissingError):
             raise
         except LeetCodeAPIError as exc:
             report.errors.append(f"{slug}: could not fetch accepted submission ({exc})")
 
-        merged = merge_problem(existing, summary, details, submission, now)
+        merged = merge_problem(existing, summary, details, submissions, now)
         if existing is None:
             merged.last_synced_at = iso(now)
             store.save(merged)
@@ -145,9 +151,9 @@ async def sync_problems(
         else:
             report.unchanged += 1
         if merged.latest_submission:
-            report.with_python += 1
+            report.languages.update(merged.submissions.keys())
         else:
-            report.python_unavailable += 1
+            report.without_submission += 1
         if progress:
             progress(f"[{i}/{len(solved)}] {slug}")
     ordered = sorted(solved, key=lambda x: (int(x.leetcode_id) if (x.leetcode_id or "").isdigit() else 10**9, x.slug))

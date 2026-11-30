@@ -153,15 +153,15 @@ def normalize_submission(raw: dict) -> RawSubmission:
     )
 
 
-def language_label(lang_slug: str) -> str:
-    return {"python3": "Python3", "python": "Python"}.get(lang_slug, lang_slug)
+def recency_key(timestamp: str | None, submission_id: str) -> tuple[str, int]:
+    """Sort key for "newest": a missing timestamp sorts oldest, ties go to the higher submission id."""
+    return timestamp or "", int(submission_id) if submission_id.isdigit() else 0
 
 
-def pick_latest_python(submissions: list[RawSubmission]) -> RawSubmission | None:
-    """Newest accepted Python3 submission; falls back to newest accepted Python (2)."""
-    accepted = [s for s in submissions if s.status == "Accepted"]
-    for wanted in ("python3", "python"):
-        matches = [s for s in accepted if s.lang == wanted]
-        if matches:
-            return max(matches, key=lambda s: s.timestamp or "")
-    return None
+def pick_latest_per_language(submissions: list[RawSubmission]) -> dict[str, RawSubmission]:
+    """Newest accepted submission for each language slug."""
+    latest: dict[str, RawSubmission] = {}
+    accepted = [s for s in submissions if s.status == "Accepted" and s.lang]
+    for s in sorted(accepted, key=lambda s: recency_key(s.timestamp, s.id)):
+        latest[s.lang] = s
+    return latest

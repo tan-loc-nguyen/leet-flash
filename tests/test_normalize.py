@@ -1,6 +1,6 @@
 from leetcode_review.leetcode.normalize import (
     RawSubmission, extract_constraints, html_to_text, normalize_details, normalize_solved,
-    normalize_submission, pick_latest_python,
+    normalize_submission, pick_latest_per_language,
 )
 
 
@@ -24,7 +24,7 @@ def test_normalize_solved_and_details():
     assert d.statement == "" and d.constraints == [] and d.hints == ["h"] and d.premium
 
 
-def test_submission_normalization_and_python_preference():
+def test_submission_normalization_and_per_language_pick():
     sub = normalize_submission({"id": 7, "statusDisplay": "Accepted", "lang": "Python3", "timestamp": "1700000000"})
     assert sub.lang == "python3" and sub.timestamp == "2023-11-14T22:13:20Z"
     subs = [RawSubmission("1", "Accepted", "python", "2024-01-01T00:00:00Z"),
@@ -32,6 +32,13 @@ def test_submission_normalization_and_python_preference():
             RawSubmission("3", "Accepted", "python3", "2023-06-01T00:00:00Z"),
             RawSubmission("4", "Wrong Answer", "python3", "2025-01-01T00:00:00Z"),
             RawSubmission("5", "Accepted", "cpp", "2025-01-01T00:00:00Z")]
-    assert pick_latest_python(subs).id == "3"  # newest accepted python3 beats a newer python2
-    assert pick_latest_python(subs[:1]).id == "1"  # falls back to python
-    assert pick_latest_python(subs[3:]) is None
+    picked = pick_latest_per_language(subs)
+    assert {lang: s.id for lang, s in picked.items()} == {"python": "1", "python3": "3", "cpp": "5"}
+    assert pick_latest_per_language(subs[3:4]) == {}
+
+
+def test_pick_latest_per_language_none_timestamps():
+    subs = [RawSubmission("7", "Accepted", "python3", None), RawSubmission("5", "Accepted", "python3", None)]
+    assert pick_latest_per_language(subs)["python3"].id == "7"
+    subs.append(RawSubmission("2", "Accepted", "python3", "2024-01-01T00:00:00Z"))
+    assert pick_latest_per_language(subs)["python3"].id == "2"  # a missing timestamp sorts oldest
