@@ -18,6 +18,7 @@ one file per problem / per pack** (no giant file).
 | `data/state/review-state.json` | per-problem scheduling + per-card/category stats | review engine / rebuild |
 | `data/state/review-history.jsonl` | audit log (1 line per answer, 1 per finished problem) | review engine |
 | `data/state/sessions.json` | active/finished sessions for resume | review engine |
+| `data/state/card-flags.jsonl` | cards flagged as malformed; flagging never edits a pack | flag_card |
 | `data/state/settings.json` | user settings | user |
 | `.local/leetcode_credentials.json` | cookies (gitignored) | set_credentials |
 
