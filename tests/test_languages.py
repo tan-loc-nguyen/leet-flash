@@ -7,6 +7,9 @@ import pytest
 
 from leetcode_review import languages
 from leetcode_review.languages import LANGUAGES, Language, check_syntax, from_label, get
+from leetcode_review.schemas import Card, Problem, ReviewPack
+
+from tests.conftest import recog
 
 
 def test_every_entry_is_complete():
@@ -75,3 +78,35 @@ def test_real_js_errors():
 def test_real_go_errors():
     assert check_syntax("golang", "func twoSum(nums []int, target int) []int {\n\treturn nil\n}\n") is None
     assert check_syntax("golang", "func twoSum( {")[0] == "error"
+
+
+# ------------------------------------------------------------------ schema migration
+
+
+def _old_problem(label: str) -> dict:
+    return {"title": "A", "slug": "a", "url": "https://leetcode.com/problems/a/",
+            "latestSubmission": {"submissionId": "1", "language": label, "code": "x"}}
+
+
+def test_old_problem_file_migrates():
+    prob = Problem.model_validate(_old_problem("Python3"))
+    assert prob.latest_submission.lang == "python3"
+    assert prob.submissions["python3"].code == "x"
+    assert Problem.model_validate(prob.to_json()).submissions == prob.submissions
+
+
+def test_unknown_label_keeps_lang_none():
+    prob = Problem.model_validate(_old_problem("Klingon"))
+    assert prob.latest_submission.lang is None
+    assert prob.submissions == {}
+
+
+def test_pack_defaults_to_python3():
+    pack = ReviewPack(problem_slug="a")
+    assert pack.language == "python3"
+    assert ReviewPack.model_validate(pack.to_json()).to_json()["language"] == "python3"
+    assert "codeLanguage" not in recog_card().to_json()
+
+
+def recog_card() -> Card:
+    return Card.model_validate({**recog("recog-a"), "codeLanguage": None})

@@ -128,5 +128,6 @@ class LeetCodeProvider:
         )
         if not detail or not detail.get("code"):
             raise LeetCodeAPIError(f"Could not fetch code for submission {best.id}")
-        sub = Submission(submission_id=best.id, language=language_label(best.lang), code=detail["code"])
+        sub = Submission(submission_id=best.id, language=language_label(best.lang), lang=best.lang,
+                         code=detail["code"])
         return AcceptedSubmission(sub, best.timestamp)

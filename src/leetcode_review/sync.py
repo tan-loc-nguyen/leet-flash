@@ -88,6 +88,8 @@ def merge_problem(
         prob.hints = details.hints or prob.hints
     if submission:
         prob.latest_submission = submission.submission
+        if submission.submission.lang:
+            prob.submissions[submission.submission.lang] = submission.submission
         prob.last_submitted_at = submission.submitted_at
     return prob
 
