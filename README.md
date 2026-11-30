@@ -9,29 +9,9 @@
 
 You solved it three weeks ago. Could you explain it today? There's no app: your coding agent, [Claude Code](https://claude.com/claude-code) or [Codex](https://developers.openai.com/codex), asks you short questions, records your answers and brings each problem back for review.
 
-```console
-> Start today's review
+<img src="docs/images/session.svg" width="860" alt="A review session in Claude Code: the agent shows Two Sum and asks which technique solves it. The user answers with a hash map of seen values, and the agent marks it correct.">
 
-  Problem 1/10 — Two Sum · Easy
-  Return the indices of the two numbers that add up to the target.
-  nums = [2,7,11,15], target = 9  →  [0,1]
-  Constraints: 2 <= nums.length <= 10^4, only one valid answer exists
-
-  Question 1/5
-  Which technique solves this problem, and what in the statement or
-  constraints points to it?
-
-> hash map of the values I've seen, because I need to find target - x fast
-
-  Correct. Each element needs a fast lookup of one specific partner.
-  Patterns: Array / Hashing
-
-  ⋮
-
-  Two Sum: New → L1 Early Learning · next review tomorrow
-```
-
-<sub>An illustrative session.</sub>
+<sub>An illustrative session. It works the same way in Codex.</sub>
 
 ## ✨ Features
 

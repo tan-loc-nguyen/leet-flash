@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="658" viewBox="0 0 860 658" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="14">
+<rect width="860" height="658" rx="10" fill="#1a1a1a"/>
+<circle cx="24" cy="20" r="6" fill="#ff5f57"/><circle cx="44" cy="20" r="6" fill="#febc2e"/><circle cx="64" cy="20" r="6" fill="#28c840"/>
+<text x="430" y="25" fill="#8b8b8b" text-anchor="middle" font-size="12">leet-flash — claude</text>
+<rect x="16" y="56" width="430" height="74" rx="8" fill="none" stroke="#d97757"/>
+<text x="30" y="84" xml:space="preserve"><tspan fill="#d97757">✻ </tspan><tspan fill="#e6e6e6">Welcome to </tspan><tspan fill="#e6e6e6" font-weight="bold">Claude Code</tspan></text>
+<text x="50" y="111" xml:space="preserve"><tspan fill="#8b8b8b">cwd: ~/leet-flash</tspan></text>
+<rect x="16" y="148" width="828" height="28" rx="4" fill="#2b2b2b"/>
+<text x="28" y="167" xml:space="preserve"><tspan fill="#8b8b8b">&gt; </tspan><tspan fill="#e6e6e6">Start today's review</tspan></text>
+<text x="28" y="209" xml:space="preserve"><tspan fill="#4eba65">⏺</tspan></text>
+<text x="48" y="209" xml:space="preserve"><tspan fill="#e6e6e6" font-weight="bold">Bash</tspan><tspan fill="#e6e6e6">(uv run python scripts/review.py start --mode daily)</tspan></text>
+<text x="48" y="230" xml:space="preserve"><tspan fill="#8b8b8b">⎿  10 problems · 3 due, 7 new</tspan></text>
+<text x="28" y="261" xml:space="preserve"><tspan fill="#e6e6e6">⏺</tspan></text>
+<text x="48" y="261" xml:space="preserve"><tspan fill="#e6e6e6" font-weight="bold">Problem 1/10 — Two Sum</tspan><tspan fill="#4eba65">  Easy</tspan></text>
+<text x="48" y="282" xml:space="preserve"><tspan fill="#e6e6e6">Return the indices of the two numbers that add up to the target.</tspan></text>
+<text x="48" y="303" xml:space="preserve"><tspan fill="#8b8b8b">nums = [2,7,11,15], target = 9  →  [0,1]</tspan></text>
+<text x="48" y="324" xml:space="preserve"><tspan fill="#8b8b8b">Constraints: 2 &lt;= nums.length &lt;= 10^4, only one valid answer exists</tspan></text>
+<text x="48" y="366" xml:space="preserve"><tspan fill="#d97757" font-weight="bold">Question 1/5</tspan></text>
+<text x="48" y="387" xml:space="preserve"><tspan fill="#e6e6e6">Which technique solves this problem, and what in the statement or</tspan></text>
+<text x="48" y="408" xml:space="preserve"><tspan fill="#e6e6e6">constraints points to it?</tspan></text>
+<rect x="16" y="426" width="828" height="28" rx="4" fill="#2b2b2b"/>
+<text x="28" y="445" xml:space="preserve"><tspan fill="#8b8b8b">&gt; </tspan><tspan fill="#e6e6e6">hash map of the values I've seen, because I need to find target - x fast</tspan></text>
+<text x="28" y="487" xml:space="preserve"><tspan fill="#4eba65">⏺</tspan></text>
+<text x="48" y="487" xml:space="preserve"><tspan fill="#e6e6e6" font-weight="bold">Bash</tspan><tspan fill="#e6e6e6">(uv run python scripts/review.py answer --technique accepted …)</tspan></text>
+<text x="48" y="508" xml:space="preserve"><tspan fill="#8b8b8b">⎿  recorded: correct</tspan></text>
+<text x="28" y="539" xml:space="preserve"><tspan fill="#e6e6e6">⏺</tspan></text>
+<text x="48" y="539" xml:space="preserve"><tspan fill="#4eba65" font-weight="bold">Correct.</tspan><tspan fill="#e6e6e6"> Each element needs a fast lookup of one specific partner.</tspan></text>
+<text x="48" y="560" xml:space="preserve"><tspan fill="#8b8b8b">Patterns: Array / Hashing</tspan></text>
+<rect x="16" y="582" width="828" height="38" rx="8" fill="none" stroke="#555"/>
+<text x="28" y="606" xml:space="preserve"><tspan fill="#8b8b8b">&gt; </tspan></text>
+<rect x="45" y="593" width="8" height="17" fill="#e6e6e6"/>
+<text x="28" y="640" xml:space="preserve"><tspan fill="#8b8b8b">? for shortcuts</tspan></text>
+</svg>
