@@ -5,7 +5,16 @@ app or database. All memory lives in this repository (JSON / JSONL). **The repos
 of truth** — never rely on conversation memory for review information; if the conversation disagrees
 with persisted state, prefer the persisted state unless I explicitly tell you to override it.
 
-Python only (I interview in Python). Run everything with `uv run python scripts/<script>.py`.
+My solutions may be in any LeetCode language; the repo's tooling is Python. Run everything with
+`uv run python scripts/<script>.py`.
+
+## Review language
+
+`settings.json → languageMode`: `per-problem` (default: each problem is reviewed in the language I last solved it in)
+or `main` (every pack is written in `mainLanguage`). **After an import or sync**, if `languageMode` is not set in
+`data/state/settings.json`: when more than one language was detected (`scripts/set_language.py` shows the counts),
+show me the counts and ask *main* or *per-problem*; with only one language run `set_language.py --main <it>` and say
+so in one line. In main mode my solution is still shown when it is in another language, labelled with that language.
 
 ## Hard rules
 
@@ -23,6 +32,7 @@ Python only (I interview in Python). Run everything with `uv run python scripts/
 | "Add problem <slug/url>" | `scripts/add_problem.py <slug>` |
 | "Remove / delete problem X" | `scripts/remove_problem.py <slug>` (`--dry-run` first; keeps history and sessions) |
 | "Generate review packs for new problems" | follow *Pack generation* below |
+| "Which language?" / "Switch to Java" / "Review each in its own language" | `scripts/set_language.py` (table) / `--main <slug>` / `--per-problem`, then report packs now in a stale language |
 | "Start today's review" / "Give me 10 problems" | `review.py plan`, then `review.py start --mode daily [--target N] [--all-due]` |
 | "Drill my patterns" / "Pattern drill" | `review.py start --mode drill --target 25 [--topic …]`: only the recognition question per problem, no levels or schedules change |
 | "Quiz me on my weak problems" | `review.py start --mode weak` (optionally `--focus-category space_complexity`) |
@@ -38,7 +48,7 @@ Python only (I interview in Python). Run everything with `uv run python scripts/
 | "Do the topic labels look right?" | `scripts/check_topic_labels.py` — lists problems where my pattern label and LeetCode's tags disagree; propose relabels, edit only after I approve |
 | "Rebuild state" | `scripts/rebuild_state.py` |
 | "Audit the cards" / "Any card tells?" | `scripts/audit_cards.py` (read-only): length tells and edge cards that reuse the statement's examples; flag what it finds, fix only after I approve |
-| "Which problems have no packs?" | `scripts/list_missing_review_packs.py` |
+| "Which problems have no packs?" | `scripts/list_missing_review_packs.py` (also lists packs in a stale language) |
 | (query) | `scripts/query_problems.py --topic graph --difficulty Medium --due --json` |
 
 `review.py` options: `--mode daily|weak|cram|interview|filtered`, `--target`, `--all-due`, `--seed`,
@@ -72,10 +82,10 @@ When the user mentions a target ("10 problems"), pass `--target`; otherwise the 
    paraphrase it. When the `answer` result contains `patterns`, show them once, in the feedback ("Patterns: …").
    Always show `problem.statement` when it is present, so I know which problem a question refers to (it is
    omitted only if `settings.json → showStatement` is false, i.e. I asked for recall-from-title practice).
-   Show `code` as a Python block when present. **Complexity questions** (`time_complexity` / `space_complexity`)
+   Show `code` as a code block tagged with the card's `fence` when present. **Complexity questions** (`time_complexity` / `space_complexity`)
    come last in a problem's question order (the engine sorts them there; never reorder). They return `solutionCode`
-   (`label` + `code`): always show it as a Python block under its label ("Canonical solution" or "Your accepted
-   solution") and ask me to *derive* the answer from the code (loops, recursion, data structures), not recall it.
+   (`label`, `code`, `language`, `fence`): always show it as a code block tagged with its `fence`, under its label
+   ("Canonical solution" or "Your accepted solution") and `language`, and ask me to *derive* the answer from the code (loops, recursion, data structures), not recall it.
    **`problem.constraints` are shown verbatim** with the statement: they are often the clue (`n ≤ 20`, "sorted", "linear
    time") the first question is about, so never trim or paraphrase them away.
    Ask exactly one question and **wait**. Never reveal the answer first.
@@ -112,15 +122,17 @@ When the user mentions a target ("10 problems"), pass `--target`; otherwise the 
    only the verdict and the feedback, then `next`. When `sessionFinished` is true, give the `sessionSummary` (accuracy, per-problem
    level changes, what to focus on).
 7. **"I don't remember this problem"** → `review.py forgot` (fails the problem, drops mastery, schedules it for the next
-   session). Show the concise `summary` first and let me try to recall; offer statement / my Python solution /
-   approach only after. Do not make me solve it.
+   session). Show the concise `summary` first and let me try to recall; offer statement / my solution
+   (`recallMaterial.userSolution`: `language`, `fence`, `code`) / approach only after. Do not make me solve it.
 8. **Hints** ("give me a hint") → `review.py hint`, one step at a time:
-   summary → pattern → invariant → main insight → approaches → my previous Python. Do not skip ahead.
+   summary → pattern → invariant → main insight → approaches → my previous solution (`user_solution`, which comes with
+   its `language` and `fence`). Do not skip ahead.
    A hint taken while the recognition question is open caps that question at Partial (the result of `hint` says so).
 9. `skip` drops the current problem without scheduling; `abort` abandons the session. Answers already given stay recorded.
 
 When showing my own solution, **clearly distinguish "Your accepted approach" from the "Canonical / optimal approach"**
-(use the pack's `personalSolution`), and say plainly if mine is suboptimal.
+(use the pack's `personalSolution`), and say plainly if mine is suboptimal. Always name the language of my solution
+("Your accepted approach (C++)"), especially when it differs from the pack's language.
 
 Pacing: ~3–5 short questions per problem (the engine picks them); weak categories are pulled forward automatically
 within the *same* problem schedule — there are no separate per-card schedules.
@@ -142,14 +154,17 @@ misleading explanation, garbled text, a card that does not fit the problem state
 
 ## Pack generation (no external AI API — you write the content)
 
-Read `docs/REVIEW_PACK_GUIDE.md` first. Steps: `list_missing_review_packs.py --json` → for each problem read
-`data/problems/<slug>.json` (statement, constraints, tags, `latestSubmission.code`) → `scaffold_review_pack.py <slug>` →
+Read `docs/REVIEW_PACK_GUIDE.md` first. `list_missing_review_packs.py --json` returns `{missing, staleLanguage}`:
+generate the `missing` ones; regenerate `staleLanguage` packs only after I say so (they hold reviewed, hand-edited
+content). Steps: `list_missing_review_packs.py --json` → for each problem read
+`data/problems/<slug>.json` (statement, constraints, tags, `submissions` per language and `latestSubmission`) → `scaffold_review_pack.py <slug>` (sets the pack's `language`) →
 write the full pack (approaches with complexities, **exactly one recognition card** (id `recog-<slug>`, category `pattern`,
 type `free_recall`, one of the fixed prompts from `RECOGNITION_PROMPTS`, with a `rubric`: the *specific* `technique` (never
 a topic like "Tree"), `aliases`, `alsoValid` weaker alternatives with notes, `clueTypes` from `CLUE_TYPES`, one-sentence
 `clue` naming the real clue in this problem's statement/constraints without stating a complexity; see the pack guide), `personalSolution` if my code differs, a tested `canonicalCode`
-(clean Python for the canonical approach, LeetCode signature, short comments marking what drives the cost; run it against
-the statement's examples before storing), 8–12 high-value cards with stable ids,
+(clean code in the pack's `language` for the canonical approach, LeetCode signature, short comments marking what drives
+the cost; if that language's toolchain is installed, run it against the statement's examples before storing, otherwise
+store it and say in the batch report that it is **untested**), 8–12 high-value cards with stable ids,
 2–3 prompt variants, distractor explanations) → `validate_review_packs.py` until clean. Generate in batches and report the count.
 Never overwrite a hand-edited pack without `--force` and my say-so. Never touch `data/review-packs/custom/`.
 

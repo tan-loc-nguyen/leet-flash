@@ -8,7 +8,7 @@ each review session only asks 3–5 of them.
 
 1. `uv run python scripts/list_missing_review_packs.py --json`
 2. For each problem: read `data/problems/<slug>.json` — statement, constraints, tags, and
-   `latestSubmission.code` (the user's accepted Python solution, if present).
+   `submissions` (newest accepted solution per language) / `latestSubmission` (newest overall), if present.
 3. `uv run python scripts/scaffold_review_pack.py <slug>` creates a valid skeleton
    (suggested patterns pre-filled). Never overwrites unless `--force`.
 4. Fill in the pack (see schema below). Use `--force` only to regenerate; stable ids are kept by
@@ -21,6 +21,7 @@ each review session only asks 3–5 of them.
 {
   "schemaVersion": 1,
   "problemSlug": "two-sum",              // must match the file name and data/problems/<slug>.json
+  "language": "python3",                 // LeetCode slug canonicalCode and card code are written in; set by the scaffold
   "summary": "one-sentence restatement of the task",
   "patterns": ["Array / Hashing"],       // prefer the standard taxonomy; may be more specific
   "mainInsight": "the one idea that unlocks the optimal solution",
@@ -37,7 +38,7 @@ each review session only asks 3–5 of them.
 ```
 
 `summary`, `mainInsight`, `invariant`, `approaches` and `personalSolution` also power the
-progressive hints (summary → pattern → invariant → main insight → approaches → the user's Python).
+progressive hints (summary → pattern → invariant → main insight → approaches → the user's solution).
 
 **Personal vs canonical.** Read the user's accepted solution. If it is suboptimal, say so in
 `personalSolution` and add cards that contrast it with the optimal approach
@@ -56,6 +57,7 @@ progressive hints (summary → pattern → invariant → main insight → approa
 | `acceptedAnswers` | `fill_blank` synonyms (`"linear"`, `"O(n) average"`). Complexity variants (`O(N)`, `o(n)`, `O(n²)`) are normalised automatically. |
 | `keyPoints` | `free_recall`/`code_question`: checklist used to grade Failed/Partial/Correct. |
 | `code` | `code_question` snippet (from the user's solution or the canonical one). |
+| `codeLanguage` | Language slug of `code`, only when it differs from the pack's `language` (e.g. quoting the user's C++ in a Python pack). |
 | `explanation` | Required. Why the answer is right. |
 | `incorrectOptionExplanations` | MCQ: `{ "<wrong option text>": "why it is wrong" }`. |
 | `enabled` | `false` retires a card without deleting its history. |
@@ -114,14 +116,15 @@ Guidelines:
   that is *not* one of the statement's examples; compute the expected answer by running a reference solution, never by hand.
 * Card ids must be unique across all packs (the validator enforces it): bulk edits key on ids.
 * Write `incorrectOptionExplanations` for every distractor; they are the learning content.
-* Every pack should carry `canonicalCode`: clean, runnable Python for the canonical approach (LeetCode class/method
-  signature, no judge scaffolding), with comments on what drives the cost. Test it against the statement's examples and a
-  brute force before storing it. It is shown with time/space questions so I derive the complexity from code. Complexity
+* Every pack should carry `canonicalCode`: clean, runnable code in the pack's `language` for the canonical approach
+  (LeetCode class/method signature, no judge scaffolding), with comments on what drives the cost. If the language's
+  toolchain is installed, test it against the statement's examples and a brute force before storing it; otherwise say in
+  your report that it is untested. The validator only checks syntax, and only for languages with a parse-only checker. It is shown with time/space questions so I derive the complexity from code. Complexity
   cards must describe *that* code; a card about a different approach (my own heap/sort solution, say) carries its own
   `code` field, which takes precedence. When `canonicalCode` is absent the engine shows my accepted submission, but only
-  if `personalSolution.isOptimal` is not false.
+  if it is in the pack's language and `personalSolution.isOptimal` is not false.
 * Complexity cards should say *why*, not just the symbol (amortised analysis, alphabet-bounded space…).
-* Avoid trivial Python-syntax questions unless they carry interview reasoning (heap tuple ordering,
+* Avoid trivial language-syntax questions unless they carry interview reasoning (heap tuple ordering,
   `last[ch] >= left` guards, `lo + (hi - lo)//2`…).
 * Interview focus: pattern recognition, invariants, complexity, trade-offs, edge cases.
 
